@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PopcornJam</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <!-- PIN Gate View -->
+  <section id="pin-view" class="centered-view hidden">
+    <div class="card">
+      <div class="brand-row">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span class="brand-name">PopcornJam</span>
+      </div>
+      <h1 class="card-title">Enter Room PIN</h1>
+      <p class="card-subtitle">This private watch party is protected with a 4-digit PIN.</p>
+      <form id="pin-form" autocomplete="off">
+        <input
+          id="pin-input"
+          class="pin-input"
+          type="password"
+          inputmode="numeric"
+          maxlength="4"
+          pattern="\d{4}"
+          placeholder="••••"
+          aria-label="4-digit room PIN"
+          required
+        />
+        <div id="pin-error" class="form-error hidden" role="alert"></div>
+        <button id="pin-submit" class="btn btn-primary btn-block" type="submit">Join Watch Party</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Error / Full / Ended View -->
+  <section id="message-view" class="centered-view hidden">
+    <div class="card">
+      <div class="brand-row">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span class="brand-name">PopcornJam</span>
+      </div>
+      <h1 id="message-title" class="card-title">Notice</h1>
+      <p id="message-body" class="card-subtitle"></p>
+    </div>
+  </section>
+
+  <!-- Player Shell (Fullscreen target wraps video + overlays + controls) -->
+  <div id="player-shell" class="player-shell hidden">
+    <video id="video" playsinline preload="auto"></video>
+
+    <!-- Reaction Overlay (GPU transform + opacity only) -->
+    <div id="reaction-layer" class="reaction-layer" aria-hidden="true"></div>
+
+    <!-- Action Toast -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- Smart Auto-Pause Buffer Shield Overlay -->
+    <div id="shield-overlay" class="shield-overlay hidden">
+      <div class="shield-card">
+        <div class="spinner" aria-hidden="true"></div>
+        <div id="shield-text" class="shield-text">Waiting for friend to buffer…</div>
+        <div id="shield-sub" class="shield-sub">Playback resumes automatically when ready.</div>
+        <button id="shield-override-btn" class="btn btn-secondary hidden" type="button">
+          Override / Keep Playing
+        </button>
+        <button id="shield-resume-btn" class="btn btn-primary hidden" type="button">
+          Tap to Resume
+        </button>
+      </div>
+    </div>
+
+    <!-- Shared Lobby Overlay -->
+    <div id="lobby-overlay" class="lobby-overlay hidden">
+      <div class="card lobby-card">
+        <div class="lobby-header">
+          <div class="brand-row">
+            <span class="brand-dot" aria-hidden="true"></span>
+            <span class="brand-name">PopcornJam</span>
+          </div>
+          <span id="lobby-mode-badge" class="pill pill-muted">DIRECT_COPY</span>
+        </div>
+
+        <h1 id="lobby-movie-title" class="card-title movie-title">Loading movie…</h1>
+        <p class="card-subtitle">Grab popcorn while your buffer cushion builds. Playback starts together when ready.</p>
+
+        <div class="status-grid">
+          <div class="status-row">
+            <span class="status-label">Host</span>
+            <span id="lobby-host-status" class="status-value">Connecting…</span>
+          </div>
+          <div class="status-row">
+            <span class="status-label">Guest</span>
+            <span id="lobby-guest-status" class="status-value">Waiting to join…</span>
+          </div>
+        </div>
+
+        <div class="progress-wrap">
+          <div class="progress-meta">
+            <span id="lobby-buffer-label">Buffering… 0s / 45s ready</span>
+            <span id="lobby-buffer-pct">0%</span>
+          </div>
+          <div class="progress-track">
+            <div id="lobby-buffer-bar" class="progress-fill" style="width: 0%;"></div>
+          </div>
+        </div>
+
+        <div class="cushion-row">
+          <span class="cushion-label">Pre-buffer cushion:</span>
+          <div class="segmented" role="group" aria-label="Pre-buffer cushion duration">
+            <button type="button" class="seg-btn active" data-target="45">45s</button>
+            <button type="button" class="seg-btn" data-target="180">3 min</button>
+            <button type="button" class="seg-btn" data-target="300">5 min</button>
+          </div>
+        </div>
+
+        <div class="lobby-actions">
+          <button id="start-jam-btn" class="btn btn-primary btn-block" type="button" disabled>
+            Waiting for buffer…
+          </button>
+          <div id="lobby-host-tools" class="host-tools-row hidden">
+            <button id="lobby-copy-link-btn" class="btn btn-secondary" type="button">Copy Guest Link</button>
+            <button id="lobby-kill-btn" class="btn btn-danger" type="button">Kill Jam</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top Chrome Bar (Auto-hides with controls) -->
+    <div id="top-bar" class="top-bar">
+      <div class="top-left">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span id="top-movie-name" class="top-movie-name">PopcornJam</span>
+        <span id="role-badge" class="pill pill-muted">Guest</span>
+      </div>
+      <div class="top-right">
+        <span id="buffer-pill" class="pill pill-good">Buffer: 0s · Safe</span>
+        <button id="top-copy-btn" class="btn btn-chip hidden" type="button">Copy Link</button>
+        <button id="top-override-btn" class="btn btn-chip hidden" type="button">Override Pause</button>
+        <button id="top-kill-btn" class="btn btn-chip btn-chip-danger hidden" type="button">Kill Jam</button>
+      </div>
+    </div>
+
+    <!-- Bottom Controls Bar (Auto-hides after 2.5s inactivity) -->
+    <div id="controls-bar" class="controls-bar">
+      <!-- Unified Movie Timeline Seekbar -->
+      <div id="seek-container" class="seek-container" role="slider" aria-label="Movie timeline" tabindex="0" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="seek-track">
+          <div id="seek-buffered" class="seek-buffered" style="width: 0%;"></div>
+          <div id="seek-progress" class="seek-progress" style="width: 0%;"></div>
+          <div id="seek-thumb" class="seek-thumb" style="left: 0%;"></div>
+        </div>
+        <div id="seek-tooltip" class="seek-tooltip hidden">0:00</div>
+      </div>
+
+      <div class="controls-row">
+        <div class="controls-left">
+          <button id="play-pause-btn" class="ctrl-btn" type="button" title="Play / Pause (Space)" aria-label="Play or Pause">
+            <span id="play-pause-icon">▶</span>
+          </button>
+          <button id="rew-btn" class="ctrl-btn ctrl-text" type="button" title="Back 10s (Left Arrow)" aria-label="Back 10 seconds">-10s</button>
+          <button id="fwd-btn" class="ctrl-btn ctrl-text" type="button" title="Forward 10s (Right Arrow)" aria-label="Forward 10 seconds">+10s</button>
+          <div class="volume-group">
+            <button id="mute-btn" class="ctrl-btn" type="button" title="Mute (M)" aria-label="Mute or Unmute">
+              <span id="mute-icon">🔊</span>
+            </button>
+            <input id="volume-slider" class="volume-slider" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume" />
+          </div>
+          <span class="time-readout">
+            <span id="time-current">0:00</span> / <span id="time-duration">0:00</span>
+          </span>
+        </div>
+
+        <div class="controls-center reaction-bar" role="group" aria-label="Reactions">
+          <button type="button" class="react-btn" data-emoji="🍿" title="Popcorn">🍿</button>
+          <button type="button" class="react-btn" data-emoji="❤️" title="Heart">❤️</button>
+          <button type="button" class="react-btn" data-emoji="😂" title="Laugh">😂</button>
+          <button type="button" class="react-btn" data-emoji="😮" title="Wow">😮</button>
+          <button type="button" class="react-btn" data-emoji="👏" title="Clap">👏</button>
+          <button type="button" class="react-btn" data-emoji="🔥" title="Fire">🔥</button>
+        </div>
+
+        <div class="controls-right">
+          <button id="fs-btn" class="ctrl-btn" type="button" title="Fullscreen (F)" aria-label="Toggle Fullscreen">⛶</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/vendor/hls.min.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/static/player.js"></script>
+</body>
+</html>
